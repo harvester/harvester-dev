@@ -87,10 +87,14 @@ task select-upgrade-remote-iso -- --proxy v1.8.2
 
 # Self-signed release server
 task select-install-remote-iso -- --release-server https://10.10.0.100/harvester --proxy-insecure v1.8.1
+
+# SUSE Virtualization: .../suse-virtualization/v1.9.1/suse-virtualization-v1.9.1-amd64.iso
+task select-install-remote-iso -- --release-server http://10.10.0.100/suse-virtualization \
+  --release-prefix suse-virtualization --proxy v1.9.1
 ```
 
 The release server defaults to `harvester_release_url`, and file names use
-`harvester_release_prefix`. The scripts send a HEAD request for each file
+`harvester_release_prefix` unless `--release-prefix` is given. The scripts send a HEAD request for each file
 first and leave `config.yaml` unchanged if a file they set is missing. The
 checksum file and `version.yaml` are skipped if they're missing. The check
 goes from the host running the script straight to the release server, not
