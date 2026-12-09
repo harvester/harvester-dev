@@ -9,8 +9,8 @@ source "$SCRIPT_DIR/lib/remote-iso.sh"
 
 usage() {
   cat <<EOF
-Usage: $0 [--release-server URL] [--proxy | --proxy-insecure] [--skip-check]
-       [VERSION]
+Usage: $0 [--release-server URL] [--release-prefix NAME]
+       [--proxy | --proxy-insecure] [--skip-check] [VERSION]
 
 Check that the release ISO exists on the remote server, then set
 .tests.upgrade.iso_url in config.yaml to point at it.
@@ -22,6 +22,8 @@ Examples:
   $0 --proxy master
   $0 --release-server https://10.10.0.100/harvester --proxy-insecure v1.8.1
   $0 --proxy --skip-check v1.8.1
+  $0 --release-server http://10.10.0.100/suse-virtualization \\
+    --release-prefix suse-virtualization --proxy v1.9.1
 EOF
 }
 

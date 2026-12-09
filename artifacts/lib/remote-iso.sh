@@ -11,6 +11,10 @@ remote_iso_options_help() {
 Options:
   --release-server URL  Release server base URL
                         (default: .harvester_release_url in config.yaml)
+  --release-prefix NAME File name prefix, e.g. suse-virtualization for
+                        suse-virtualization-VERSION-amd64.iso
+                        (default: .harvester_release_prefix in config.yaml,
+                        or harvester)
   --proxy               Fetch through the artifact server proxy
                         (http -> /proxy/, https -> /proxy_ssl/)
   --proxy-insecure      Like --proxy, but https -> /proxy_ssl_insecure/
@@ -23,12 +27,13 @@ VERSION defaults to master.
 EOF
 }
 
-# Parse [--release-server URL] [--proxy | --proxy-insecure] [--skip-check]
-# [VERSION] and set RELEASE_SERVER, PROXY_MODE ("", "secure" or
+# Parse [--release-server URL] [--release-prefix NAME]
+# [--proxy | --proxy-insecure] [--skip-check] [VERSION] and set RELEASE_SERVER, PROXY_MODE ("", "secure" or
 # "insecure"), SKIP_CHECK, VERSION, RELEASE_PREFIX, NAME, BASE_URL and,
 # with a proxy, ARTIFACT_SERVER_URL.
 remote_iso_parse_args() {
   RELEASE_SERVER=""
+  RELEASE_PREFIX=""
   PROXY_MODE=""
   SKIP_CHECK=false
   VERSION=""
@@ -45,6 +50,18 @@ remote_iso_parse_args() {
         ;;
       --release-server=*)
         RELEASE_SERVER="${1#*=}"
+        shift
+        ;;
+      --release-prefix)
+        if [ $# -lt 2 ] || [ -z "$2" ]; then
+          echo "Error: --release-prefix requires a name" >&2
+          exit 1
+        fi
+        RELEASE_PREFIX="$2"
+        shift 2
+        ;;
+      --release-prefix=*)
+        RELEASE_PREFIX="${1#*=}"
         shift
         ;;
       --proxy)
@@ -85,7 +102,16 @@ remote_iso_parse_args() {
     RELEASE_SERVER=$(yq -e '.harvester_release_url' "$CONFIG_FILE")
   fi
   RELEASE_SERVER="${RELEASE_SERVER%/}"
-  RELEASE_PREFIX=$(yq -e '.harvester_release_prefix // "harvester"' "$CONFIG_FILE")
+  if [ -z "$RELEASE_PREFIX" ]; then
+    RELEASE_PREFIX=$(yq -e '.harvester_release_prefix // "harvester"' "$CONFIG_FILE")
+  fi
+  # The prefix ends up in URLs and in sed replacements in config.yaml.
+  case "$RELEASE_PREFIX" in
+    ""|*[!A-Za-z0-9._-]*)
+      echo "Error: release prefix may only contain letters, digits, '.', '_' and '-': $RELEASE_PREFIX" >&2
+      exit 1
+      ;;
+  esac
 
   case "$RELEASE_SERVER" in
     http://*|https://*) ;;
@@ -163,6 +189,7 @@ remote_check_url() {
 # Usage: remote_iso_check REQUIRED_FILE... -- OPTIONAL_FILE...
 remote_iso_check() {
   echo "Release server: $RELEASE_SERVER"
+  echo "Release prefix: $RELEASE_PREFIX"
   echo "Version: $VERSION"
   if [ "$PROXY_MODE" = "insecure" ]; then
     echo "Proxy: $ARTIFACT_SERVER_URL (TLS certificates not verified)"
