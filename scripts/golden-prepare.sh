@@ -72,7 +72,7 @@ golden_create() {
 
     task clean -- --force
     task up
-    task op:nodes-golden-clean -- ${VERSION}
+    task op:nodes-golden-clean -- --force ${VERSION}
     task op:nodes-golden-create -- --timestamp "${remote_timestamp}" "${VERSION}"
 }
 

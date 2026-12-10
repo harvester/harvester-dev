@@ -207,7 +207,7 @@ tasks:
       - ./nodes/golden-restore.sh {{.CLI_ARGS}}
       - task: nodes-install
   nodes-golden-clean:
-    desc: 'Remove golden master images (best-effort; usage: task op:nodes-golden-clean -- <version>, omit version to remove all)'
+    desc: 'Remove golden master images after confirmation (best-effort; usage: task op:nodes-golden-clean -- [--force] [<version>], omit version to remove all)'
     cmds:
       - ./nodes/golden-clean.sh {{.CLI_ARGS}}
 

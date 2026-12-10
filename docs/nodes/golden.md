@@ -64,4 +64,11 @@ task op:nodes-golden-clean -- VERSION
 task op:nodes-golden-clean
 ```
 
+The task asks for confirmation before removing anything. Pass `--force`
+to skip the prompt, e.g. in scripts:
+
+```bash
+task op:nodes-golden-clean -- --force VERSION
+```
+
 
