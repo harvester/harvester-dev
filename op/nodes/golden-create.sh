@@ -81,8 +81,8 @@ NODE_COUNT="${#NODES[@]}" \
     .version = strenv(GOLDEN_VERSION) |
     .created_at = strenv(CREATED_AT) |
     .timestamp = (strenv(TIMESTAMP) | select(. != \"\") // null) |
-    .node_count = (strenv(NODE_COUNT) | to_number) |
-    .nodes = (load(\"$CONFIG_FILE\") | .nodes[0:${#NODES[@]}] | map($GOLDEN_NODE_ATTRS_EXPR))
+    .node_count = env(NODE_COUNT) |
+    .nodes = [load(\"$CONFIG_FILE\") | .nodes[] | select(key < env(NODE_COUNT)) | $GOLDEN_NODE_ATTRS_EXPR]
   " > "$meta_tmp"
 mv "$meta_tmp" "$meta"
 chmod 0444 "$meta"
