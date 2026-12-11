@@ -17,5 +17,5 @@ kubectl --kubeconfig="$KUBECONFIG_FILE" patch cdi cdi --type=merge -p \
   "{\"spec\":{\"config\":{\"podResourceRequirements\":{\"limits\":{\"memory\":\"${MEMORY_LIMIT}\"}}}}}"
 
 echo "Done. Current spec.config:"
-kubectl --kubeconfig="$KUBECONFIG_FILE" get cdi cdi -o jsonpath='{.spec.config}' | jq
+kubectl --kubeconfig="$KUBECONFIG_FILE" get cdi cdi -o yaml | yq '.spec.config'
 

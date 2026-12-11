@@ -107,6 +107,7 @@ sudo zypper -n install python3-pyaml go1.26
 - [task](https://taskfile.dev/)
 - [terraform](https://developer.hashicorp.com/terraform)
 - [yq](https://github.com/mikefarah/yq)
+- [kubectl](https://kubernetes.io/docs/tasks/tools/)
 
 
 The helper scripts install tools in your `$HOME/bin/` directory.
