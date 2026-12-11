@@ -43,7 +43,8 @@ check_go() {
   local req="$min_version"
   req="${req#v}"  # strip leading 'v' for comparison
 
-  if [[ "$version" == "$req"* ]]; then
+  # Pass when $req sorts first, i.e. $version >= $req.
+  if [[ "$(printf '%s\n' "$req" "$version" | sort -V | head -n1)" == "$req" ]]; then
     echo -e "${GREEN}✓${NC} Go $version (minimum required: $min_version)"
   else
     echo -e "${RED}✗${NC} Go $version installed, but minimum required is $min_version"
