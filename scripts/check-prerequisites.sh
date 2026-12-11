@@ -68,6 +68,7 @@ check_command "task"
 check_command "terraform"
 check_command "yq"
 check_command "virsh"
+check_command "kubectl"
 check_go "v1.26"
 check_pyaml
 
