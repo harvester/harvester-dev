@@ -6,6 +6,7 @@ terraform.tfstate*
 /nfs/backup_target
 /backup
 /state
+/debug
 /images
 /kubeconfig
 

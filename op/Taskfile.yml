@@ -310,3 +310,17 @@ tasks:
     desc: Verify the Harvester cluster can be upgraded successfully
     cmds:
       - ./tests/smoke-upgrade.sh
+
+# debug
+  debug-collect-logs:
+    desc: 'Collect logs of the host, admin node, nodes and cluster for debugging (usage: task op:debug-collect-logs -- [<output-dir>])'
+    env:
+      CALLER_DIR: "{{.USER_WORKING_DIR}}"
+    cmds:
+      - ./debug/collect-logs.sh {{.CLI_ARGS}}
+  debug-support-bundle:
+    desc: 'Collect a Harvester support bundle plus host and admin node logs; fall back to op:debug-collect-logs if the cluster is not ready enough (usage: task op:debug-support-bundle -- [<output-dir>])'
+    env:
+      CALLER_DIR: "{{.USER_WORKING_DIR}}"
+    cmds:
+      - ./debug/support-bundle.sh {{.CLI_ARGS}}

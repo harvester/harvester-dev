@@ -34,4 +34,6 @@ Check the main [README.md](../README.md) for how to bring a Harvester clusters l
 
 ## Troubleshooting
 
+- [op:debug-collect-logs](debug/collect-logs.md) — collect logs of the host, admin node, nodes and cluster for debugging
+- [op:debug-support-bundle](debug/support-bundle.md) — collect a Harvester support bundle, falling back to `op:debug-collect-logs` if the cluster is not ready enough
 - [Troubleshooting](troubleshooting.md) — common issues with libvirt, AppArmor/SELinux, networking, and domain management
