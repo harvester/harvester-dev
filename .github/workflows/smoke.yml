@@ -1,0 +1,53 @@
+name: Validate Smoke
+
+on:
+  pull_request:
+    paths:
+      - "smoke/**"
+      - ".github/workflows/smoke.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "smoke/**"
+      - ".github/workflows/smoke.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: smoke
+
+jobs:
+  smoke:
+    name: Smoke Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: smoke/go.mod
+          cache: false
+
+      - name: Verify modules
+        run: go mod verify
+
+      - name: Check vendor is in sync
+        run: |
+          go mod tidy
+          go mod vendor
+          git diff --exit-code -- go.mod go.sum vendor/
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.11.3 # keep in sync with smoke/Dockerfile.dapper
+          working-directory: smoke
+
+      - name: Build
+        run: ./scripts/build
