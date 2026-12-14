@@ -57,6 +57,18 @@ tasks:
         ARTIFACTS_SERVER_URL="$(yq e '.artifact_server_url' {{.CONFIG_FILE}})"
         ssh -F {{.ROOT_DIR}}/state/ssh_config admin "sudo curl --version &>/dev/null || sudo apk add curl"
         ssh -F {{.ROOT_DIR}}/state/ssh_config admin "curl ${ARTIFACTS_SERVER_URL}"
+  s3-up:
+    desc: Start a temporary S3 backup target on the management bridge
+    cmds:
+      - ./s3/backup-target.sh up
+  s3-down:
+    desc: Remove the temporary S3 backup target, its data and credentials
+    cmds:
+      - ./s3/backup-target.sh down
+  s3-test:
+    desc: Smoke-test a disposable S3 target on loopback without provisioning VMs
+    cmds:
+      - ./s3/test.sh
   nfs-up:
     desc: Build and run the NFS server (nfs-ganesha) container
     cmds:
@@ -172,6 +184,7 @@ tasks:
       - task: op:rancher-clean-state
       - task: op:nodes-destroy
       - task: op:nodes-clean-state
+      - task: s3-down
       - task: artifacts-down
       - terraform -chdir={{.TF_DIR}} destroy --auto-approve
 #      - rm -rf {{.STATE_DIR}}/keys
