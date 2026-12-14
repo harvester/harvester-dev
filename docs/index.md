@@ -6,6 +6,10 @@ Check the main [README.md](../README.md) for how to bring a Harvester clusters l
 
 - [Artifact server](./artifact-server.md) - Serve local ISOs and images, and proxy files from other HTTP(S) servers.
 
+## S3 backup target
+
+- [S3 tasks](./s3.md) - Start and remove a temporary S3 bucket for local and CI tests.
+
 ## Nodes Tasks - Manage nodes
 
 - [op:iso-boot-nodes-start](./nodes/iso-nodes.md) - Create VMs that boot from Harvesetr ISO directly. Useful if you want to test the manually ISO interative installation.

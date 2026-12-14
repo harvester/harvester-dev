@@ -1,0 +1,54 @@
+name: Validate S3 backup target
+
+on:
+  pull_request:
+    paths:
+      - "s3/**"
+      - "Taskfile.yml"
+      - ".github/workflows/s3.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "s3/**"
+      - "Taskfile.yml"
+      - ".github/workflows/s3.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  s3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Install task and yq
+        run: |
+          ./scripts/install-task.sh --force
+          ./scripts/install-yq.sh --force
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Check scripts and exercise the local lifecycle
+        run: |
+          shellcheck s3/*.sh
+          task s3-test
+
+      - name: Start a CI target on loopback
+        id: target
+        run: |
+          printf 'networks:\n  mgmt:\n    bridge_ip: 127.0.0.1\n' > config.yaml
+          task s3-up
+
+      - name: Verify credentials are available to the next step
+        run: |
+          test -s "$E2E_BACKUP_TARGET_ENV"
+          test "$(stat -c %a "$E2E_BACKUP_TARGET_ENV")" = 600
+          grep -Eq '^BACKUP_TARGET_ENDPOINT=http://127\.0\.0\.1:[0-9]+$' "$E2E_BACKUP_TARGET_ENV"
+
+      - name: Remove the CI target
+        if: ${{ always() && steps.target.outcome != 'skipped' }}
+        run: |
+          task s3-down
+          test ! -e "$E2E_BACKUP_TARGET_ENV"
