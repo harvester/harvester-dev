@@ -12,6 +12,7 @@ The project provisions a Harvester cluster inside VMs on your host. Key componen
 - **Terraform scripts** — VMs are defined with the [libvirt provider](https://github.com/dmacvicar/terraform-provider-libvirt); its templating also generates config files inside the Admin VM.
 - **Bash scripts** — provisioning and daily-ops scripts. Ansible and similar tools are intentionally avoided to keep dependencies minimal.
 - **Artifact server** — an nginx container that serves ISOs and images.
+- **[S3 backup target](docs/s3.md)** — an optional SeaweedFS container for backup and restore tests.
 
 ### VMs and Networks
 
@@ -248,8 +249,9 @@ task op:admin-disable-egress  # disable forwarding
 task clean
 ```
 
-Removes the artifacts server container and destroys and undefines all libvirt
-domains, volumes, and networks. Downloaded ISOs and images are kept.
+Removes the artifacts server and any temporary S3 target, including its data
+and credentials. Destroys and undefines all libvirt domains, volumes, and
+networks. Downloaded ISOs and images are kept.
 
 To remove only the artifacts server container:
 
