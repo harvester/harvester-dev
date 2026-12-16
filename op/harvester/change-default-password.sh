@@ -71,11 +71,15 @@ change_password() {
 # Main execution
 echo "Starting password change process..."
 
-# Get authentication token
-TOKEN=$(get_auth_token "$DEFAULT_USERNAME" "$DEFAULT_PASSWORD")
+if new_password_error=$(get_auth_token "$DEFAULT_USERNAME" "$NEW_PASSWORD" 2>&1 >/dev/null); then
+  echo "Logged in with .harvester.admin_password. The default password was already changed."
+  exit 0
+fi
 
-if [ -z "$TOKEN" ]; then
-  echo "Error: Failed to get authentication token"
+echo "Cannot log in with .harvester.admin_password, trying the default password"
+if ! TOKEN=$(get_auth_token "$DEFAULT_USERNAME" "$DEFAULT_PASSWORD"); then
+  echo "Error: Cannot log in with .harvester.admin_password or the default password" >&2
+  echo "Login with .harvester.admin_password: $new_password_error" >&2
   exit 1
 fi
 
