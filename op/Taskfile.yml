@@ -205,6 +205,8 @@ tasks:
     desc: 'Boot the nodes from a previously created golden image; node attributes must match the golden metadata and node_count is set from it (usage: task op:nodes-golden-restore-and-boot -- <version>)'
     cmds:
       - ./nodes/golden-restore.sh {{.CLI_ARGS}}
+      - touch {{.STATE_DIR}}/nodes_installed
+      - rm -f {{.STATE_DIR}}/harvester_changed_default_password
       - task: nodes-install
   nodes-golden-clean:
     desc: 'Remove golden master images after confirmation (best-effort; usage: task op:nodes-golden-clean -- [--force] [<version>], omit version to remove all)'
