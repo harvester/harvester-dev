@@ -10,6 +10,10 @@ Check the main [README.md](../README.md) for how to bring a Harvester clusters l
 
 - [S3 tasks](./s3.md) - Start and remove a temporary S3 bucket for local and CI tests.
 
+## Isolated configs
+
+- [generate-config](./generate-config.md) - Generate an isolated config dir with free subnets, VNC ports and MACs, e.g. for several dev environments or CI runners on one host.
+
 ## Nodes Tasks - Manage nodes
 
 - [op:iso-boot-nodes-start](./nodes/iso-nodes.md) - Create VMs that boot from Harvesetr ISO directly. Useful if you want to test the manually ISO interative installation.

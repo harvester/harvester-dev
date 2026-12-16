@@ -95,6 +95,10 @@ tasks:
     desc: Plan networks
     cmds:
       - ./scripts/plan-networks.sh {{.CLI_ARGS}}
+  generate-config:
+    desc: "Generate an isolated config dir (config.yaml + SSH keys) with free subnets, VNC ports and MACs. Use `-- --prefix PREFIX --output DIR [--force [--new-keys]] [--no-reserve]`"
+    cmds:
+      - ./scripts/generate-config.sh {{.CLI_ARGS}}
   select-install-iso:
     desc: "Select an ISO and update config file. Use `-- VERSION` to specify a version directly, e.g. `task select-install-iso -- v1.3.0`"
     cmds:
