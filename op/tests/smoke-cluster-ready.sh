@@ -51,13 +51,51 @@ cp -f "$SMOKE_DIR/$test_config_file" "$cluster_config"
 VIP=$(yq '.vip' "$CONFIG")
 NODE_COUNT=$(yq '.node_count' "$CONFIG")
 
-# Calculate controller and etcd counts based on node count
-if [ "$NODE_COUNT" -ge 3 ]; then
-  CONTROLLER_COUNT=3
-  ETCD_COUNT=3
-else
+# Calculate controller (control-plane) and etcd counts based on node roles.
+#   management: control-plane + etcd
+#   witness:    etcd only
+#   worker:     neither
+#   default:    promoted to management while there are fewer than 3 management nodes
+#
+# This mirrors the promote controller of harvester/harvester
+# (pkg/controller/master/node/promote_controller.go). The first node creates the
+# cluster, so a default first node is a management node from the start. Nothing
+# is promoted unless at least 3 nodes can become management nodes, i.e. nodes
+# that are not workers or an extra witness (only one witness is supported). A
+# cluster with fewer, which includes any cluster with fewer than 3 nodes, keeps
+# just the first node as management. Otherwise Harvester promotes explicit
+# management nodes, then a witness, then default nodes, until there are 3
+# management nodes in total (a witness counts as one).
+MGMT_COUNT=0
+WITNESS_COUNT=0
+DEFAULT_COUNT=0
+first=true
+while read -r role; do
+  if $first; then
+    first=false
+    case "$role" in ""|null|default) role=management ;; esac
+  fi
+  case "$role" in
+    management) MGMT_COUNT=$((MGMT_COUNT + 1)) ;;
+    witness)    WITNESS_COUNT=$((WITNESS_COUNT + 1)) ;;
+    worker)     ;;
+    ""|null|default) DEFAULT_COUNT=$((DEFAULT_COUNT + 1)) ;;
+    *) echo "Warning: unknown node role '$role', treating as worker" ;;
+  esac
+done < <(yq ".nodes | to_entries | .[] | select(.key < $NODE_COUNT) | .value.role // \"default\"" "$CONFIG")
+
+eligible=$(( MGMT_COUNT + DEFAULT_COUNT + (WITNESS_COUNT > 0 ? 1 : 0) ))
+if [ "$eligible" -lt 3 ]; then
   CONTROLLER_COUNT=1
   ETCD_COUNT=1
+else
+  # Promotion fills 3 management slots. A witness takes one of them unless
+  # management nodes, including the first node, already fill all 3.
+  ETCD_COUNT=3
+  CONTROLLER_COUNT=3
+  if [ "$WITNESS_COUNT" -gt 0 ] && [ "$MGMT_COUNT" -lt 3 ]; then
+    CONTROLLER_COUNT=2
+  fi
 fi
 
 # Update the cluster config file
