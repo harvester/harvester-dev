@@ -69,11 +69,11 @@ expectedKubeVirts:
 # Keys must be in "namespace/name" format
 deploymentReplicaRules:
   harvester-system/harvester:
-    scaleWith: "node"  # Scales with node count
+    scaleWith: "nodeOrWitnessPin"  # Node count, or 2 when the cluster has a witness node
     minReplicas: 1
     maxReplicas: 3
   cattle-system/rancher:
-    scaleWith: "node"
+    scaleWith: "nodeOrWitnessPin"
     minReplicas: 1
     maxReplicas: 3
   harvester-system/virt-api:
@@ -107,12 +107,12 @@ go test -count 1 -timeout 4h -v ./pkg/cluster -run TestClusterReady -clusterconf
   - Accepts self-signed certificates (uses insecure TLS skip verify)
   - Accepts OK HTTP status code 200
   - Skips check if VIP is not configured
-  
-- **Node Validation**: 
+
+- **Node Validation**:
   - Checks that the exact number of nodes are present and Ready
   - Verifies controller and etcd role counts match expectations
   - Fails if any node has MemoryPressure, DiskPressure, or PIDPressure
-  
+
 - **Resource Validation**:
   - Verifies all expected deployments/daemonsets/charts are present and ready
   - Uses **namespace/name** format for deployment keys to avoid ambiguity
@@ -120,7 +120,7 @@ go test -count 1 -timeout 4h -v ./pkg/cluster -run TestClusterReady -clusterconf
   - Fails fast on the first unhealthy expected resource
   - **For multi-node clusters (nodeCount > 1)**: Validates deployment replica counts
     - Checks if deployments have expected replicas based on cluster size
-    - Some deployments scale with node count (e.g., harvester, rancher, csi-*)
+    - Some deployments scale with the node count (e.g., virt-api), or with the node count unless a witness node pins them (e.g., harvester, rancher); others have fixed replicas (e.g., csi-*)
     - **Blocks and keeps polling until replica count matches expectations**
 
 
@@ -209,19 +209,19 @@ For multi-node clusters, the test validates that deployments have the expected n
 
 ### Built-in Scaling Rules
 
-The following deployments scale with node count (up to specified max):
+Scaling is role-aware. "Controller count" is the number of management (control-plane) nodes. "Node count" is the total number of nodes in the cluster, including witness and worker nodes.
 
-**3 replicas max** (one per node):
-- longhorn-system/csi-attacher, longhorn-system/csi-provisioner, longhorn-system/csi-resizer, longhorn-system/csi-snapshotter
-- harvester-system/harvester, harvester-system/harvester-node-manager-webhook, harvester-system/harvester-webhook
+**Scale with node count or are pinned by a witness** (`nodeOrWitnessPin`, 1 to 3 replicas): the node count, or 2 when the cluster has a witness node. Rancher scales these with the node count; when Harvester promotes a witness it pins them to 2.
+- harvester-system/harvester, harvester-system/harvester-webhook
 - cattle-system/rancher
 
-**2 replicas max** (for HA):
-- harvester-system/harvester-network-controller-manager
-- longhorn-system/longhorn-ui
-- kube-system/rke2-coredns-rke2-coredns
-- kube-system/snapshot-controller
-- harvester-system/virt-api, harvester-system/virt-controller
+**Scale with node count**:
+- 1 to 3 replicas: harvester-system/harvester-node-manager-webhook
+- 1 to 2 replicas (for HA): harvester-system/harvester-network-controller-manager, harvester-system/virt-api, kube-system/rke2-coredns-rke2-coredns
+
+**Fixed replicas**:
+- 3: longhorn-system/csi-attacher, longhorn-system/csi-provisioner, longhorn-system/csi-resizer, longhorn-system/csi-snapshotter
+- 2: harvester-system/virt-controller, longhorn-system/longhorn-ui, kube-system/snapshot-controller
 
 **All other deployments**: 1 replica (fixed)
 
@@ -232,7 +232,7 @@ You can customize replica expectations in your `cluster_config.yaml`. **Keys mus
 ```yaml
 deploymentReplicaRules:
   my-namespace/my-custom-deployment:
-    scaleWith: "node"  # or "controller" if you want to scale with controller count
+    scaleWith: "node"  # node count; or "controller" for the controller count, or "nodeOrWitnessPin" for the node count (2 with a witness)
     minReplicas: 1
     maxReplicas: 3
   my-namespace/my-fixed-deployment:
@@ -252,7 +252,7 @@ deploymentReplicaRules:
 
 2. **Unexpected resources warning**: Your cluster has additional resources not in the expected list. Update `cluster_config.yaml` if this is expected.
 
-3. **Missing expected resources**: 
+3. **Missing expected resources**:
    - Resource may be named differently (check actual names with `kubectl get <resource>`)
    - Resource deployment may have failed (check events)
    - Config file may have outdated names

@@ -4,13 +4,22 @@ package cluster
 type DeploymentReplicaRule struct {
 	// Fixed replica count, or 0 if using scaling rule
 	Replicas int `yaml:"replicas,omitempty"`
-	// Scaling rule: "controller" (scales with controller count), "node" (scales with node count)
+	// Scaling rule:
+	//   "controller":       scales with the controller count
+	//   "node":             scales with the node count
+	//   "nodeOrWitnessPin": scales with the node count, or is pinned to
+	//                       witnessPinnedReplicas when the cluster has a witness node
 	ScaleWith string `yaml:"scaleWith,omitempty"`
 	// MinReplicas is the minimum number of replicas (for scaling rules)
 	MinReplicas int `yaml:"minReplicas,omitempty"`
 	// MaxReplicas is the maximum number of replicas (for scaling rules)
 	MaxReplicas int `yaml:"maxReplicas,omitempty"`
 }
+
+// witnessPinnedReplicas is the replica count Harvester pins harvester,
+// harvester-webhook and rancher to when it promotes a witness node. See the
+// witness promote script in the harvester chart's configmap.yaml.
+const witnessPinnedReplicas = 2
 
 // ClusterConfig holds configuration for cluster readiness checks
 type ClusterConfig struct {
@@ -108,14 +117,14 @@ func DefaultClusterConfig() ClusterConfig {
 		// Define replica rules for deployments that scale with cluster size
 		// Keys are "namespace/name" format
 		// - Most deployments have 1 replica (fixed)
-		// - Some scale with nodes (3 replicas in 3-node cluster)
-		// - Some have 2 replicas for HA
+		// - Some scale with the total node count, or are pinned when the cluster
+		//   has a witness node (Rancher scales them with the node count)
+		// - Some have a fixed replica count
 		DeploymentReplicaRules: map[string]DeploymentReplicaRule{
-			// Deployments that scale with node count (3 replicas in 3-node cluster)
-			"harvester-system/harvester":                      {ScaleWith: "node", MinReplicas: 1, MaxReplicas: 3},
+			"harvester-system/harvester":                      {ScaleWith: "nodeOrWitnessPin", MinReplicas: 1, MaxReplicas: 3},
 			"harvester-system/harvester-node-manager-webhook": {ScaleWith: "node", MinReplicas: 1, MaxReplicas: 3},
-			"harvester-system/harvester-webhook":              {ScaleWith: "node", MinReplicas: 1, MaxReplicas: 3},
-			"cattle-system/rancher":                           {ScaleWith: "node", MinReplicas: 1, MaxReplicas: 3},
+			"harvester-system/harvester-webhook":              {ScaleWith: "nodeOrWitnessPin", MinReplicas: 1, MaxReplicas: 3},
+			"cattle-system/rancher":                           {ScaleWith: "nodeOrWitnessPin", MinReplicas: 1, MaxReplicas: 3},
 			// Deployments with 2 replicas for HA
 			"harvester-system/harvester-network-controller-manager": {ScaleWith: "node", MinReplicas: 1, MaxReplicas: 2},
 			"harvester-system/virt-api":                             {ScaleWith: "node", MinReplicas: 1, MaxReplicas: 2},
@@ -154,6 +163,14 @@ func (c *ClusterConfig) GetExpectedReplicas(deploymentKey string) int {
 		targetCount = c.ControllerCount
 	case "node":
 		targetCount = c.NodeCount
+	case "nodeOrWitnessPin":
+		// Rancher scales these deployments with the node count. When a witness
+		// node is promoted, Harvester pins them to a fixed count instead.
+		if c.hasWitness() {
+			targetCount = witnessPinnedReplicas
+		} else {
+			targetCount = c.NodeCount
+		}
 	default:
 		return 1
 	}
@@ -167,4 +184,10 @@ func (c *ClusterConfig) GetExpectedReplicas(deploymentKey string) int {
 	}
 
 	return targetCount
+}
+
+// hasWitness reports whether the cluster has an etcd-only (witness) node.
+// A witness carries etcd but not control-plane.
+func (c *ClusterConfig) hasWitness() bool {
+	return c.EtcdCount > c.ControllerCount
 }
