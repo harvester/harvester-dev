@@ -136,6 +136,16 @@ node_count: 1
 node_disk_owner: qemu
 node_disk_group: qemu
 node_snapshot_after_provision: false
+# Role of each node: default, management, witness or worker. The first node
+# creates the cluster and is always a management node (control-plane + etcd).
+# Harvester then promotes nodes until there are 3 management nodes; a witness
+# (etcd only) counts as one of them. Workers are never promoted, and nothing
+# is promoted when fewer than 3 nodes can be management nodes. With a witness
+# and more than 3 such nodes, whether the witness is promoted depends on the
+# join order, and the nodes are provisioned in parallel, so op:test-cluster-ready
+# can fail. For a fixed layout, where the same nodes are promoted every time,
+# give exactly 3 nodes (including the first) the management, witness or
+# default role, use at most one witness, and make the rest workers.
 nodes:
   - ip: 10.0.10.11
     cpu: 8
