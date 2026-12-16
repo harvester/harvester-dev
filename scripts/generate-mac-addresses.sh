@@ -1,8 +1,9 @@
 #!/bin/bash -eu
 # Generate random MAC addresses for node interfaces
+# Usage: generate-mac-addresses.sh [CONFIG] (default: the repo's config.yaml)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG_FILE="$SCRIPT_DIR/../config.yaml"
+CONFIG_FILE="${1:-$SCRIPT_DIR/../config.yaml}"
 
 # Function to generate a random MAC address with 52:54:00 prefix (KVM/QEMU standard)
 generate_mac() {
