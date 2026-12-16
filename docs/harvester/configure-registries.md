@@ -39,4 +39,19 @@ metadata:
 value: '{"Mirrors":{"docker.io":{"Endpoints":["http://10.8.0.101:5000"],"Rewrites":null},...},"Configs":null,"Auths":null}'
 ```
 
+Harvester then passes the mirrors to Rancher, and Rancher restarts RKE2 on each node with a new plan. The task waits for that rollout. Every 10 seconds, it checks that both of these hold:
+
+- The RKEControlPlane `fleet-local/local` has the mirrors in `.spec.registries`, and `.status.appliedSpec.registries` equals `.spec.registries`. Rancher writes `appliedSpec` only after every node has applied the plan.
+- On every node, `/var/lib/rancher/rke2/agent/etc/containerd/certs.d/<registry>/hosts.toml` contains the mirror endpoint. For the `*` registry, the directory is `_default`. RKE2 writes this file when it starts, so a match shows that RKE2 restarted with the mirrors.
+
+If a node fails to apply the plan, the task stops at once and prints the node and the error. Rancher does not retry a failed plan. Check the `rancher-system-agent` and `rke2-server` logs on that node.
+
+The task gives up after `ROLLOUT_TIMEOUT` seconds. The default is 900:
+
+```sh
+ROLLOUT_TIMEOUT=1800 task op:harvester-configure-registries
+```
+
+If `.harvester.registry_mirrors` is empty, the task applies nothing and does not wait.
+
 The kubeconfig at `./kubeconfig` is used to reach the cluster. Run `task op:nodes-get-kubeconfig` first if it does not exist yet.

@@ -47,6 +47,14 @@ is_valid() {
         return 1
     fi
 
+    local config_mirrors golden_mirrors
+    config_mirrors=$(registry_mirrors_json "${TOP_DIR}/config.yaml" .harvester.registry_mirrors) || exit 1
+    golden_mirrors=$(registry_mirrors_json "$meta" .registry_mirrors) || exit 1
+    if [[ "$config_mirrors" != "$golden_mirrors" ]]; then
+        echo "Registry mirrors mismatch: config=${config_mirrors} golden=${golden_mirrors}" >&2
+        return 1
+    fi
+
     return 0
 }
 
@@ -72,6 +80,7 @@ golden_create() {
 
     task clean -- --force
     task up
+    task op:harvester-configure-registries
     task op:nodes-golden-clean -- --force ${VERSION}
     task op:nodes-golden-create -- --timestamp "${remote_timestamp}" "${VERSION}"
 }

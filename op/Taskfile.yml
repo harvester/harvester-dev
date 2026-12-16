@@ -288,7 +288,7 @@ tasks:
     cmds:
       - ./harvester/delete-guest-clusters.sh
   harvester-configure-registries:
-    desc: Configure registry mirror for the Harvester cluster
+    desc: 'Configure registry mirrors for the Harvester cluster and wait until every node runs RKE2 with them (env ROLLOUT_TIMEOUT, default 900s)'
     cmds:
       - ./harvester/configure-registries.sh
   harvester-patch-images:

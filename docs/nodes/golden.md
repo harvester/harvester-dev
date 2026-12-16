@@ -16,13 +16,17 @@ task op:nodes-golden-create -- VERSION
 
 **VERSION** is the name of the golden image set. You must provide it.
 
-The script also writes `meta.yaml` into the golden version directory. It records `node_count` and these attributes of each enabled node: `ip`, `disks`, `interfaces`, and `mgmt_interface`.
+The script also writes `meta.yaml` into the golden version directory. It records `node_count` and these attributes of each enabled node: `ip`, `disks`, `interfaces`, and `mgmt_interface`. It also records `registry_mirrors`, copied from `.harvester.registry_mirrors` in `config.yaml`.
+
+`meta.yaml` records the mirrors in `config.yaml`, not the mirrors that the cluster uses. If you set `.harvester.registry_mirrors`, run [`task op:harvester-configure-registries`](../harvester/configure-registries.md) before `task op:nodes-golden-create`.
 
 Optionally, pass `--timestamp TS` to record an arbitrary timestamp in the golden image metadata (the `timestamp` field of `meta.yaml`). This is used to track the source artifact's freshness, e.g. by [`golden-prepare.sh`](../../scripts/golden-prepare.sh):
 
 ```bash
 task op:nodes-golden-create -- --timestamp TS VERSION
 ```
+
+`golden-prepare.sh` runs `op:harvester-configure-registries` after `task up` and before it creates the golden image. A restored cluster then already runs RKE2 with the mirrors. The script rebuilds the golden image when `.harvester.registry_mirrors` in `config.yaml` differs from `registry_mirrors` in `meta.yaml`. A `meta.yaml` without `registry_mirrors` counts as no mirrors.
 
 > [!NOTE]
 > Golden images are stored under `<base_dir>/<repo_id>/<version>`:
