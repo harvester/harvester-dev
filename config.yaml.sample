@@ -219,7 +219,8 @@ harvester:
     uplink: enp2s0
   vm_network:
     vlan_id: 1
-  # containerd-registry setting. Note this is applied only when calling `harvester-configure-registries` task
+  # containerd-registry setting. Note this is applied only by the `harvester-configure-registries` task,
+  # which scripts/golden-prepare.sh also runs when it builds a golden image
   registry_mirrors:
     - registry: docker.io
       endpoint: http://10.0.10.1:5000

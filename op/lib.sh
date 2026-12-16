@@ -669,3 +669,12 @@ get_harvester_setting() {
   kubectl get settings.harvesterhci.io "$setting_name" \
     --kubeconfig="$kubeconfig" -o jsonpath='{.value}' 2>/dev/null
 }
+
+# Print a list of {registry, endpoint} as one-line JSON with sorted keys, e.g.
+# {"docker.io":["http://172.17.0.1:5000"]}, so two sets compare as strings.
+# Usage: registry_mirrors_json <yaml-file> <yq-path>
+registry_mirrors_json() {
+  local list
+  list=$(yq -o=json "$2 // []" "$1") || return
+  jq -cS 'reduce .[] as $m ({}; .[$m.registry] = [$m.endpoint])' <<<"$list"
+}

@@ -69,7 +69,8 @@ cluster, not after boot-from-golden (refusing to copy an overlay)"
 done
 
 # 3) record metadata: node topology this golden was taken from (checked on
-#    restore) plus the optional source timestamp.
+#    restore), the registry mirrors from config.yaml (checked by
+#    golden-prepare.sh), plus the optional source timestamp.
 meta=$(golden_meta_path "$GOLDEN_VERSION")
 meta_tmp="$meta.tmp.$$"
 rm -f "$meta" "$meta_tmp"
@@ -82,7 +83,8 @@ NODE_COUNT="${#NODES[@]}" \
     .created_at = strenv(CREATED_AT) |
     .timestamp = (strenv(TIMESTAMP) | select(. != \"\") // null) |
     .node_count = env(NODE_COUNT) |
-    .nodes = [load(\"$CONFIG_FILE\") | .nodes[] | select(key < env(NODE_COUNT)) | $GOLDEN_NODE_ATTRS_EXPR]
+    .nodes = [load(\"$CONFIG_FILE\") | .nodes[] | select(key < env(NODE_COUNT)) | $GOLDEN_NODE_ATTRS_EXPR] |
+    .registry_mirrors = (load(\"$CONFIG_FILE\") | .harvester.registry_mirrors // [])
   " > "$meta_tmp"
 mv "$meta_tmp" "$meta"
 chmod 0444 "$meta"
