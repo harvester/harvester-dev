@@ -106,10 +106,21 @@ yq -i ".etcdCount = $ETCD_COUNT" "$cluster_config"
 
 echo "Updated cluster config with: VIP=$VIP, nodeCount=$NODE_COUNT, controllerCount=$CONTROLLER_COUNT, etcdCount=$ETCD_COUNT"
 
+# A failed bootstrap plan (https://github.com/harvester/harvester/issues/12676)
+# fails the node wait early. With node_hacks.retry_failed_bootstrap_plan, the
+# test resets it instead, if node1's rancher-system-agent journal, read over
+# ssh, confirms the failure.
+retry_plan=$(yq '.node_hacks.retry_failed_bootstrap_plan // false' "$CONFIG")
+ssh_config="$STATE_DIR/ssh_config"
+echo "node_hacks.retry_failed_bootstrap_plan: $retry_plan"
+
 # Run the smoke test
 echo "Running smoke test to verify the cluster is ready..."
 set -x
 cd "$SMOKE_DIR"
 go test -v -count 1 -timeout 4h ./pkg/cluster -run TestClusterReady \
-  -clusterconfig $cluster_config \
-  -kubeconfig $KUBECONFIG_FILE
+  -clusterconfig "$cluster_config" \
+  -kubeconfig "$KUBECONFIG_FILE" \
+  -retry-failed-bootstrap-plan="$retry_plan" \
+  -ssh-config "$ssh_config" \
+  -ssh-host node1

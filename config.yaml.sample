@@ -199,6 +199,13 @@ nodes:
 node_hacks:
   # https://github.com/harvester/harvester/issues/11122
   ensure_vip_stable: false
+  # https://github.com/harvester/harvester/issues/12676
+  # A bootstrap plan that failed because the RKE2 installer's restorecon
+  # raced with containerd (exit 255 in node1's rancher-system-agent) always
+  # fails op:test-cluster-ready early. With true, the test resets the plan to
+  # pending instead, at most twice, if node1's journal confirms the failure.
+  # A reset restarts rke2-server on node1.
+  retry_failed_bootstrap_plan: false
 ##############################################################################
 # Harvester cluster
 ##############################################################################

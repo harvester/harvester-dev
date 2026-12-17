@@ -113,6 +113,12 @@ go test -count 1 -timeout 4h -v ./pkg/cluster -run TestClusterReady -clusterconf
   - Verifies controller and etcd role counts match expectations
   - Fails if any node has MemoryPressure, DiskPressure, or PIDPressure
 
+- **Bootstrap plan** ([harvester/harvester#12676](https://github.com/harvester/harvester/issues/12676)), checked on every poll of the node wait until `fleet-local/local` is `Provisioned=True`:
+  - The plan of the bootstrap node is stuck when `fleet-local/local` reports `configuring bootstrap node(s) <machine>: error applying plan`, machine `<machine>` has `PlanApplied=False` with `error applying plan`, and its `rke.cattle.io/machine-plan` secret has `plan-state` `failed`. Rancher does not retry such a plan, so the other nodes never join.
+  - The test reads the bootstrap node's `rancher-system-agent` journal with the system `ssh` (`-ssh-config`, host from the machine's nodeRef or `-ssh-host`). The failure is confirmed when the last plan command exited 255 after a `restorecon: Could not set context` error.
+  - With `-retry-failed-bootstrap-plan` and a confirmed failure, the test sets `plan-state` back to `pending` (a merge patch with the secret's resourceVersion), at most twice with 2 minutes between resets, and keeps waiting. A third failure fails the test.
+  - Otherwise (flag off, or the failure is not confirmed) the plan is not touched and the test fails once the stuck plan is seen on 3 consecutive polls (about a minute).
+
 - **Resource Validation**:
   - Verifies all expected deployments/daemonsets/charts are present and ready
   - Uses **namespace/name** format for deployment keys to avoid ambiguity
@@ -268,8 +274,18 @@ To add new checks:
 3. Update config structure if new configuration options are needed
 4. Update this README with documentation
 
+### Unit Tests
+
+`bootstrap_plan_test.go` uses a fake client and a stub ssh. `TestMain` still creates a client from a kubeconfig, so give it `testdata/unit-kubeconfig.yaml`, which points nowhere:
+
+```bash
+go test ./pkg/cluster -count 1 -run 'TestBootstrapPlan|TestJournalHasSignature|TestGetExpectedReplicas' \
+  -kubeconfig "$PWD/pkg/cluster/testdata/unit-kubeconfig.yaml"
+```
+
 ### Code Structure
 
 - `config.go`: Configuration structures and defaults
+- `bootstrap_plan.go`: Detection and reset of a bootstrap plan stuck by harvester/harvester#12676
 - `cluster_test.go`: Test implementation and wait functions
 - `README.md`: This documentation

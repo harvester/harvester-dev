@@ -29,6 +29,11 @@ var (
 	testenv           env.Environment
 	clusterConfigPath string
 	clusterConfig     ClusterConfig
+
+	// see bootstrap_plan.go
+	retryFailedBootstrapPlan bool
+	bootstrapSSHConfig       string
+	bootstrapSSHHost         string
 )
 
 func defineClusterTestFlags() error {
@@ -38,6 +43,12 @@ func defineClusterTestFlags() error {
 	}
 
 	flag.StringVar(&clusterConfigPath, "clusterconfig", path.Join(userHome, "cluster_config.yaml"), "path to the cluster config file (optional, will use defaults if not provided)")
+	flag.BoolVar(&retryFailedBootstrapPlan, "retry-failed-bootstrap-plan", false,
+		"reset the bootstrap node's plan to pending when it failed because of "+bootstrapPlanIssueURL+" (at most twice); off, such a plan fails the node wait early")
+	flag.StringVar(&bootstrapSSHConfig, "ssh-config", "",
+		"ssh config to read the bootstrap node's rancher-system-agent journal with; without it the failure cannot be confirmed and the plan is never reset")
+	flag.StringVar(&bootstrapSSHHost, "ssh-host", "node1",
+		"ssh host of the bootstrap node, used when its machine has no nodeRef")
 
 	return nil
 }
@@ -185,7 +196,15 @@ func waitNodesReady(ctx context.Context, t *testing.T, cfg *envconf.Config) cont
 	t.Logf("Waiting for %d nodes to be ready (ControllerCount=%d, EtcdCount=%d)",
 		clusterConfig.NodeCount, clusterConfig.ControllerCount, clusterConfig.EtcdCount)
 
+	planWatcher := newNodeWaitBootstrapPlanWatcher(t, cfg)
+
 	err := wait.For(func(ctx context.Context) (bool, error) {
+		if planWatcher != nil {
+			if err := planWatcher.Check(ctx); err != nil {
+				return false, err
+			}
+		}
+
 		var nodeList corev1.NodeList
 		err := r.List(ctx, &nodeList)
 		if err != nil {
@@ -281,6 +300,23 @@ func waitNodesReady(ctx context.Context, t *testing.T, cfg *envconf.Config) cont
 	}
 
 	return ctx
+}
+
+// newNodeWaitBootstrapPlanWatcher returns the watcher of the bootstrap plan
+// (see bootstrap_plan.go), or nil if no dynamic client can be created.
+func newNodeWaitBootstrapPlanWatcher(t *testing.T, cfg *envconf.Config) *bootstrapPlanWatcher {
+	client, err := newDynamicObjectClient(cfg.Client().RESTConfig())
+	if err != nil {
+		t.Logf("WARNING: no dynamic client, not checking the bootstrap plan: %v", err)
+		return nil
+	}
+	w := newBootstrapPlanWatcher(client, t.Logf)
+	w.retry = retryFailedBootstrapPlan
+	w.sshConfig = bootstrapSSHConfig
+	w.sshHost = bootstrapSSHHost
+	t.Logf("Checking the bootstrap plan for %s (reset: %v, max %d resets, ssh config: %q)",
+		bootstrapPlanIssueURL, w.retry, w.maxResets, w.sshConfig)
+	return w
 }
 
 // waitDeploymentsReady checks that all deployments are ready

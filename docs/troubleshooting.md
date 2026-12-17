@@ -197,3 +197,16 @@ ON_SHUTDOWN="shutdown"
 ```
 
 Note, this is a global control flag. The settings apply to all libvirt managed VMs on the host.
+
+## Only node1 joins: the bootstrap plan failed
+
+`fleet-local/local` reports `configuring bootstrap node(s) <machine>: error applying plan`, and `journalctl -u rancher-system-agent` on node1 ends with a `restorecon: Could not set context ...: No such file or directory` error and `exit code: 255`. Rancher never retries the failed plan, so the other nodes never get one ([harvester/harvester#12676](https://github.com/harvester/harvester/issues/12676)).
+
+`op:test-cluster-ready` detects this while it waits for the nodes and fails after 3 consecutive checks (about a minute) instead of waiting 30 minutes. With `node_hacks.retry_failed_bootstrap_plan: true`, it resets the plan to `pending` instead, at most twice, if node1's journal (read over ssh) confirms the failure, and logs each detection and reset with `!!!!!`. To reset it by hand:
+
+```
+kubectl -n fleet-local patch secret <machine>-machine-plan --type merge \
+  -p '{"data":{"plan-state":"'$(printf pending | base64)'"}}'
+```
+
+The plan re-runs and restarts rke2-server on node1, a brief API outage.
