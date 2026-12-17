@@ -14,6 +14,8 @@ A bundle is only attempted when the cluster is ready enough:
 
 The bundle is downloaded through the API server's pod proxy, so no Harvester login is needed, and deleted from the cluster afterwards.
 
+A bundle only covers the nodes that joined the cluster. The node logs of `op:debug-collect-logs` (including the `rancherd`, `rancher-system-agent` and `rke2-server` journals) are also collected over ssh from every node that is not in `kubectl get nodes`, e.g. nodes that never got a plan ([harvester/harvester#12676](https://github.com/harvester/harvester/issues/12676)).
+
 If the cluster is not ready enough, or generating or downloading the bundle fails, the node and cluster logs of `op:debug-collect-logs` are collected instead. `SUMMARY.txt` tells which happened and why; files about a failed bundle are in `support-bundle/`.
 
 | Variable | Default | Meaning |
