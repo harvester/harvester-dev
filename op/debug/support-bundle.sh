@@ -146,6 +146,26 @@ collect_support_bundle() {
   fi
 }
 
+# The bundle covers only the nodes that joined the cluster. Collect the logs
+# (rancherd, rancher-system-agent, rke2-server, ...) of the other nodes over
+# ssh, e.g. nodes that never got a plan (harvester/harvester#12676).
+collect_unjoined_nodes() {
+  local i host joined pids=()
+
+  ok cluster/nodes.txt || return 0
+  [ -f "$SSH_CONFIG" ] || return 0
+  joined=$(output cluster/nodes.txt | awk 'NR > 1 { print $1 }')
+  for i in $(seq 1 "$NODE_COUNT"); do
+    host="node$i"
+    grep -qx "$host" <<<"$joined" && continue
+    log "$host is not in kubectl get nodes, collecting its logs over ssh"
+    summary "$host: not in kubectl get nodes"
+    collect_node "$host" &
+    pids+=($!)
+  done
+  [ ${#pids[@]} -eq 0 ] || wait "${pids[@]}"
+}
+
 # delete the bundle if interrupted
 trap 'delete_bundle; exit 130' INT TERM
 
@@ -154,6 +174,7 @@ collect_host
 collect_admin
 if collect_support_bundle; then
   delete_bundle
+  collect_unjoined_nodes
   summary "support bundle: $SB_FILE ($(numfmt --to=iec "$(stat -c %s "$OUT/$SB_FILE")"))"
 else
   delete_bundle
