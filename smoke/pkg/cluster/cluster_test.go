@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/e2e-framework/pkg/envconf"
 	"sigs.k8s.io/e2e-framework/pkg/features"
 
+	"github.com/harvester/harvester-smoke/pkg/apierr"
 	"github.com/harvester/harvester-smoke/pkg/version"
 )
 
@@ -198,7 +199,9 @@ func waitNodesReady(ctx context.Context, t *testing.T, cfg *envconf.Config) cont
 
 	planWatcher := newNodeWaitBootstrapPlanWatcher(t, cfg)
 
+	transient := apierr.NewPoll(t.Logf)
 	err := wait.For(func(ctx context.Context) (bool, error) {
+		transient.Reset()
 		if planWatcher != nil {
 			if err := planWatcher.Check(ctx); err != nil {
 				return false, err
@@ -208,7 +211,7 @@ func waitNodesReady(ctx context.Context, t *testing.T, cfg *envconf.Config) cont
 		var nodeList corev1.NodeList
 		err := r.List(ctx, &nodeList)
 		if err != nil {
-			return false, err
+			return transient.Check(err)
 		}
 
 		// Check node count
@@ -296,7 +299,7 @@ func waitNodesReady(ctx context.Context, t *testing.T, cfg *envconf.Config) cont
 	}, wait.WithImmediate(), wait.WithInterval(30*time.Second), wait.WithTimeout(30*time.Minute))
 
 	if err != nil {
-		t.Fatalf("Failed waiting for nodes to be ready: %v", err)
+		t.Fatalf("Failed waiting for nodes to be ready: %v", transient.Wrap(err))
 	}
 
 	return ctx
@@ -330,11 +333,13 @@ func waitDeploymentsReady(ctx context.Context, t *testing.T, cfg *envconf.Config
 		expectedSet[key] = true
 	}
 
+	transient := apierr.NewPoll(t.Logf)
 	err := wait.For(func(ctx context.Context) (bool, error) {
+		transient.Reset()
 		var deploymentList appsv1.DeploymentList
 		err := r.List(ctx, &deploymentList)
 		if err != nil {
-			return false, err
+			return transient.Check(err)
 		}
 
 		foundSet := make(map[string]bool)
@@ -403,7 +408,7 @@ func waitDeploymentsReady(ctx context.Context, t *testing.T, cfg *envconf.Config
 	}, wait.WithImmediate(), wait.WithInterval(30*time.Second), wait.WithTimeout(10*time.Minute))
 
 	if err != nil {
-		t.Fatalf("Failed waiting for deployments to be ready: %v", err)
+		t.Fatalf("Failed waiting for deployments to be ready: %v", transient.Wrap(err))
 	}
 
 	return ctx
@@ -420,11 +425,13 @@ func waitDaemonSetsReady(ctx context.Context, t *testing.T, cfg *envconf.Config)
 		expectedSet[key] = true
 	}
 
+	transient := apierr.NewPoll(t.Logf)
 	err := wait.For(func(ctx context.Context) (bool, error) {
+		transient.Reset()
 		var daemonSetList appsv1.DaemonSetList
 		err := r.List(ctx, &daemonSetList)
 		if err != nil {
-			return false, err
+			return transient.Check(err)
 		}
 
 		foundSet := make(map[string]bool)
@@ -475,7 +482,7 @@ func waitDaemonSetsReady(ctx context.Context, t *testing.T, cfg *envconf.Config)
 	}, wait.WithImmediate(), wait.WithInterval(30*time.Second), wait.WithTimeout(10*time.Minute))
 
 	if err != nil {
-		t.Fatalf("Failed waiting for daemonsets to be ready: %v", err)
+		t.Fatalf("Failed waiting for daemonsets to be ready: %v", transient.Wrap(err))
 	}
 
 	return ctx
@@ -490,11 +497,13 @@ func waitManagedChartsReady(ctx context.Context, t *testing.T, cfg *envconf.Conf
 		expectedSet[key] = true
 	}
 
+	transient := apierr.NewPoll(t.Logf)
 	err := wait.For(func(ctx context.Context) (bool, error) {
+		transient.Reset()
 		var managedCharts rancherv3.ManagedChartList
 		err := cfg.Client().Resources().List(ctx, &managedCharts)
 		if err != nil {
-			return false, err
+			return transient.Check(err)
 		}
 
 		foundSet := make(map[string]bool)
@@ -535,7 +544,7 @@ func waitManagedChartsReady(ctx context.Context, t *testing.T, cfg *envconf.Conf
 	}, wait.WithImmediate(), wait.WithInterval(30*time.Second), wait.WithTimeout(5*time.Minute))
 
 	if err != nil {
-		t.Fatalf("Failed waiting for managed charts to be ready: %v", err)
+		t.Fatalf("Failed waiting for managed charts to be ready: %v", transient.Wrap(err))
 	}
 
 	return ctx
@@ -550,11 +559,13 @@ func waitKubeVirtsReady(ctx context.Context, t *testing.T, cfg *envconf.Config) 
 		expectedSet[key] = true
 	}
 
+	transient := apierr.NewPoll(t.Logf)
 	err := wait.For(func(ctx context.Context) (bool, error) {
+		transient.Reset()
 		var kubevirtList kubevirtv1.KubeVirtList
 		err := cfg.Client().Resources().List(ctx, &kubevirtList)
 		if err != nil {
-			return false, err
+			return transient.Check(err)
 		}
 
 		foundSet := make(map[string]bool)
@@ -630,7 +641,7 @@ func waitKubeVirtsReady(ctx context.Context, t *testing.T, cfg *envconf.Config) 
 	}, wait.WithImmediate(), wait.WithInterval(30*time.Second), wait.WithTimeout(5*time.Minute))
 
 	if err != nil {
-		t.Fatalf("Failed waiting for KubeVirt resources to be ready: %v", err)
+		t.Fatalf("Failed waiting for KubeVirt resources to be ready: %v", transient.Wrap(err))
 	}
 
 	return ctx

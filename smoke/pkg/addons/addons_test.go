@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/harvester/harvester-smoke/pkg/apierr"
 	harvesterv1 "github.com/harvester/harvester/pkg/apis/harvesterhci.io/v1beta1"
 	"github.com/sirupsen/logrus"
 	"go.yaml.in/yaml/v3"
@@ -183,11 +184,13 @@ func waitAddonsDeployed(ctx context.Context, t *testing.T, cfg *envconf.Config) 
 	}
 
 	resources := cfg.Client().Resources()
+	transient := apierr.NewPoll(t.Logf)
 	err := wait.For(func(ctx context.Context) (bool, error) {
+		transient.Reset()
 		for _, ref := range addonsAwaitingDeployment {
 			addon := &harvesterv1.Addon{}
 			if err := resources.Get(ctx, ref.Name, ref.Namespace, addon); err != nil {
-				return false, fmt.Errorf("failed to get addon %s/%s: %w", ref.Namespace, ref.Name, err)
+				return transient.Check(fmt.Errorf("failed to get addon %s/%s: %w", ref.Namespace, ref.Name, err))
 			}
 
 			if addon.Status.Status == harvesterv1.AddonDeployed {
@@ -204,7 +207,7 @@ func waitAddonsDeployed(ctx context.Context, t *testing.T, cfg *envconf.Config) 
 		return true, nil
 	}, wait.WithImmediate(), wait.WithInterval(addonPollInterval), wait.WithTimeout(addonPollTimeout))
 	if err != nil {
-		t.Fatalf("failed waiting for addons to deploy: %v", err)
+		t.Fatalf("failed waiting for addons to deploy: %v", transient.Wrap(err))
 	}
 
 	t.Logf("All %d addons requiring deployment confirmation are ready", len(addonsAwaitingDeployment))
@@ -225,31 +228,45 @@ func waitRelatedResources(ctx context.Context, t *testing.T, cfg *envconf.Config
 	}
 
 	resources := cfg.Client().Resources()
+	transient := apierr.NewPoll(t.Logf)
 	err := wait.For(func(ctx context.Context) (bool, error) {
+		transient.Reset()
 		for _, addon := range addonsConfig.Addons {
 			t.Logf("Checking related resources for addon %s/%s", addon.Namespace, addon.Name)
 			for _, ref := range addon.Resources.Deployments {
 				ready, err := deploymentReady(ctx, t, resources, ref)
-				if err != nil || !ready {
-					return false, err
+				if err != nil {
+					return transient.Check(err)
+				}
+				if !ready {
+					return false, nil
 				}
 			}
 			for _, ref := range addon.Resources.DaemonSets {
 				ready, err := daemonSetReady(ctx, t, resources, ref)
-				if err != nil || !ready {
-					return false, err
+				if err != nil {
+					return transient.Check(err)
+				}
+				if !ready {
+					return false, nil
 				}
 			}
 			for _, ref := range addon.Resources.StatefulSets {
 				ready, err := statefulSetReady(ctx, t, resources, ref)
-				if err != nil || !ready {
-					return false, err
+				if err != nil {
+					return transient.Check(err)
+				}
+				if !ready {
+					return false, nil
 				}
 			}
 			for _, ref := range addon.Resources.Pods {
 				ready, err := podReady(ctx, t, resources, ref)
-				if err != nil || !ready {
-					return false, err
+				if err != nil {
+					return transient.Check(err)
+				}
+				if !ready {
+					return false, nil
 				}
 			}
 		}
@@ -257,7 +274,7 @@ func waitRelatedResources(ctx context.Context, t *testing.T, cfg *envconf.Config
 		return true, nil
 	}, wait.WithImmediate(), wait.WithInterval(addonPollInterval), wait.WithTimeout(addonPollTimeout))
 	if err != nil {
-		t.Fatalf("failed waiting for addon resources to become ready: %v", err)
+		t.Fatalf("failed waiting for addon resources to become ready: %v", transient.Wrap(err))
 	}
 
 	t.Logf("All %d configured addon resources are ready", resourceCount)

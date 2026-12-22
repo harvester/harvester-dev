@@ -22,6 +22,8 @@ import (
 	"sigs.k8s.io/e2e-framework/pkg/env"
 	"sigs.k8s.io/e2e-framework/pkg/envconf"
 	"sigs.k8s.io/e2e-framework/pkg/features"
+
+	"github.com/harvester/harvester-smoke/pkg/apierr"
 )
 
 const (
@@ -30,6 +32,11 @@ const (
 	upgradeVersion           = "v8.8.8"
 
 	skipVersionCheckAnnotation = "harvesterhci.io/skip-version-check"
+
+	// A single API read is retried this long after a transient error,
+	// such as a connection dropped while the VIP moves during an upgrade.
+	readRetryInterval = 5 * time.Second
+	readRetryTimeout  = 2 * time.Minute
 )
 
 var (
@@ -119,7 +126,9 @@ func createVersion(ctx context.Context, t *testing.T, cfg *envconf.Config) conte
 	r := cfg.Client().Resources()
 
 	existing := &harvv1api.Version{}
-	err := r.Get(ctx, upgradeVersion, harvesterSystemNamespace, existing)
+	err := apierr.Retry(ctx, t.Logf, readRetryInterval, readRetryTimeout, func(ctx context.Context) error {
+		return r.Get(ctx, upgradeVersion, harvesterSystemNamespace, existing)
+	})
 	if err == nil {
 		t.Logf("version %s already exists, deleting it first", upgradeVersion)
 		if err := r.Delete(ctx, existing); err != nil {
@@ -178,7 +187,9 @@ func wait_upgrade_condition(ctx context.Context, t *testing.T, cfg *envconf.Conf
 	r := cfg.Client().Resources()
 
 	var upgrade harvv1api.Upgrade
-	err := r.Get(ctx, upgradeName, harvesterSystemNamespace, &upgrade)
+	err := apierr.Retry(ctx, t.Logf, readRetryInterval, readRetryTimeout, func(ctx context.Context) error {
+		return r.Get(ctx, upgradeName, harvesterSystemNamespace, &upgrade)
+	})
 	if err != nil {
 		t.Fatalf("fail to get upgrade: %v", err)
 	}
@@ -234,7 +245,9 @@ func wait_upgraded_complete(ctx context.Context, t *testing.T, cfg *envconf.Conf
 
 func wait_managed_charts(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 	var managedCharts rancherv3.ManagedChartList
-	err := cfg.Client().Resources(managedChartNamespace).List(ctx, &managedCharts)
+	err := apierr.Retry(ctx, t.Logf, readRetryInterval, readRetryTimeout, func(ctx context.Context) error {
+		return cfg.Client().Resources(managedChartNamespace).List(ctx, &managedCharts)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
