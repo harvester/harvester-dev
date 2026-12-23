@@ -12,6 +12,7 @@ PROVISION_SCRIPT="$TOP_DIR/provision/rancher-install.sh"
 REMOTE_SCRIPT_PATH="/tmp/rancher-install.sh"
 REMOTE_ENV_PATH="/tmp/rancher-install.env"
 REMOTE_REGISTRIES_PATH="/tmp/rancher-registries.yaml"
+REMOTE_CA_CERTS_PATH="/tmp/rancher-ca-certs.crt"
 
 # Read rancher configuration from config.yaml
 K3S_VERSION=$(yq -e '.rancher.k3s_version' "$CONFIG_FILE")
@@ -23,7 +24,8 @@ RANCHER_HOSTNAME=$(yq -e '.rancher.hostname' "$CONFIG_FILE")
 # Create temporary files
 ENV_FILE=$(mktemp)
 REGISTRIES_FILE=$(mktemp)
-trap "rm -f $ENV_FILE $REGISTRIES_FILE" EXIT
+CA_BUNDLE_FILE=$(mktemp)
+trap "rm -f $ENV_FILE $REGISTRIES_FILE $CA_BUNDLE_FILE" EXIT
 
 # Build k3s registries.yaml from .rancher.registry_mirrors (optional), e.g.
 #   registry_mirrors:
@@ -38,6 +40,29 @@ if [ "$MIRROR_COUNT" -gt 0 ]; then
   K3S_REGISTRIES_FILE="$REMOTE_REGISTRIES_PATH"
 fi
 
+# Bundle .rancher.ca_certs (optional) for the Rancher VM's trust store,
+# e.g. the CA of a private registry. Each entry is a PEM file on this
+# host; a relative path is relative to the harvester-dev directory.
+#   ca_certs:
+#     - /etc/pki/trust/anchors/my-registry-ca.crt
+CA_COUNT=$(yq '.rancher.ca_certs // [] | length' "$CONFIG_FILE")
+CA_CERTS_FILE=""
+if [ "$CA_COUNT" -gt 0 ]; then
+  while IFS= read -r ca; do
+    case "$ca" in
+      /*) ;;
+      *) ca="$TOP_DIR/$ca" ;;
+    esac
+    if ! grep -q -- '-----BEGIN CERTIFICATE-----' "$ca" 2>/dev/null; then
+      echo "Error: .rancher.ca_certs: $ca is not a PEM certificate file" >&2
+      exit 1
+    fi
+    # A file may lack the trailing newline; keep the PEM blocks apart.
+    sed -e '$a\' "$ca" >> "$CA_BUNDLE_FILE"
+  done < <(yq '.rancher.ca_certs[]' "$CONFIG_FILE")
+  CA_CERTS_FILE="$REMOTE_CA_CERTS_PATH"
+fi
+
 cat > "$ENV_FILE" <<EOF
 # Rancher provisioning configuration
 export K3S_VERSION="$K3S_VERSION"
@@ -46,12 +71,18 @@ export RANCHER_VERSION="$RANCHER_VERSION"
 export RANCHER_BOOTSTRAP_PASSWORD="$RANCHER_BOOTSTRAP_PASSWORD"
 export RANCHER_HOSTNAME="$RANCHER_HOSTNAME"
 export K3S_REGISTRIES_FILE="$K3S_REGISTRIES_FILE"
+export CA_CERTS_FILE="$CA_CERTS_FILE"
 EOF
 
 if [ -n "$K3S_REGISTRIES_FILE" ]; then
   echo "Uploading k3s registries.yaml to rancher VM..."
   cat "$REGISTRIES_FILE"
   ssh_upload rancher "$REGISTRIES_FILE" "$REMOTE_REGISTRIES_PATH"
+fi
+
+if [ -n "$CA_CERTS_FILE" ]; then
+  echo "Uploading $CA_COUNT CA certificate file(s) to rancher VM..."
+  ssh_upload rancher "$CA_BUNDLE_FILE" "$REMOTE_CA_CERTS_PATH"
 fi
 
 echo "Uploading environment file to rancher VM..."

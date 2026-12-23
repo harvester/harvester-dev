@@ -9,6 +9,7 @@ Import configurable values are:
 - `repo`: Rancher chart repo.
 - `version`: The rancher version you'd like to provision.
 - `registry_mirrors` (optional): Registry mirrors (e.g., pull-through caches) for the Rancher `local` cluster (k3s). See the note below the example.
+- `ca_certs` (optional): PEM files on the host with extra CA certificates for the Rancher VM's trust store, e.g. the CA of a private registry. See the note below the example.
 
 ```yaml
 rancher:
@@ -29,9 +30,13 @@ rancher:
   registry_mirrors:
     - registry: docker.io
       endpoint: http://10.8.0.1:5000
+  ca_certs:
+    - /etc/pki/trust/anchors/my-registry-ca.crt
 ```
 
 `registry_mirrors` is rendered as k3s [`registries.yaml`](https://docs.k3s.io/installation/private-registry) for the Rancher `local` cluster only. It doesn't apply to guest clusters or the imported Harvester cluster; for Harvester, see [op:harvester-configure-registries](../harvester/configure-registries.md).
+
+`ca_certs` entries are PEM files with one or more certificates; a relative path is relative to the harvester-dev directory. `op:rancher-up` adds them to the Rancher VM's system trust store before it installs k3s, so k3s pulls from a registry signed by one of these CAs without a TLS config in `registries.yaml`. The VM reads them only at provisioning; to change them, reprovision Rancher.
 
 ## Provision and import
 
