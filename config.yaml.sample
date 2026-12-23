@@ -113,6 +113,10 @@ rancher:
   #   - registry: docker.io
   #     endpoint: http://10.0.10.1:5000
   registry_mirrors: []
+  # Extra CA certificates (PEM files on this host) for the Rancher VM's
+  # trust store, e.g. for a private registry. Relative paths are relative
+  # to this directory.
+  ca_certs: []
   admin_password: "password1234"
   hostname: rancher.10.0.10.5.sslip.io
   extensions:

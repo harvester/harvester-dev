@@ -59,6 +59,19 @@ error_handler() {
 # Trap errors and call error handler
 trap error_handler ERR EXIT
 
+# Before k3s: its containerd reads the system trust store when it starts,
+# so a private registry signed by one of these CAs needs no registries.yaml
+# TLS config.
+install_ca_certs() {
+    if [ -z "${CA_CERTS_FILE:-}" ]; then
+        echo "No extra CA certificates configured"
+        return 0
+    fi
+    echo "Adding the CA certificates in ${CA_CERTS_FILE} to the system trust store"
+    install -m 0644 "${CA_CERTS_FILE}" /usr/local/share/ca-certificates/harvester-dev.crt
+    update-ca-certificates
+}
+
 configure_k3s_registries() {
     if [ -z "${K3S_REGISTRIES_FILE:-}" ]; then
         echo "No k3s registry mirrors configured"
@@ -214,6 +227,7 @@ wait_rancher_webhook_pods() {
 
 check_state
 
+install_ca_certs
 configure_k3s_registries
 install_k3s
 setup_k3s_localrc
