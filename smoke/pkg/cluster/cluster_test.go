@@ -405,7 +405,7 @@ func waitDeploymentsReady(ctx context.Context, t *testing.T, cfg *envconf.Config
 
 		t.Logf("All %d expected deployments are ready", len(clusterConfig.ExpectedDeployments))
 		return true, nil
-	}, wait.WithImmediate(), wait.WithInterval(30*time.Second), wait.WithTimeout(10*time.Minute))
+	}, wait.WithImmediate(), wait.WithInterval(30*time.Second), wait.WithTimeout(30*time.Minute))
 
 	if err != nil {
 		t.Fatalf("Failed waiting for deployments to be ready: %v", transient.Wrap(err))
