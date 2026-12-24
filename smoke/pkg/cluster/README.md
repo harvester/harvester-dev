@@ -249,7 +249,7 @@ deploymentReplicaRules:
 
 - Checks only happen when `nodeCount > 1`
 - **Blocks and keeps polling until replicas match expected count**
-- Uses 30-second intervals with 10-minute timeout
+- Uses 30-second intervals with 30-minute timeout
 - This ensures deployments have scaled appropriately before proceeding
 
 ## Troubleshooting
