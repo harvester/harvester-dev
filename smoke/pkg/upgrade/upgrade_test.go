@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	kwait "k8s.io/apimachinery/pkg/util/wait"
 	"sigs.k8s.io/e2e-framework/klient/k8s"
 	"sigs.k8s.io/e2e-framework/klient/wait"
 	"sigs.k8s.io/e2e-framework/klient/wait/conditions"
@@ -37,6 +39,11 @@ const (
 	// such as a connection dropped while the VIP moves during an upgrade.
 	readRetryInterval = 5 * time.Second
 	readRetryTimeout  = 2 * time.Minute
+
+	// Creating the upgrade is retried this long while the webhook's
+	// informer cache has not seen the new version yet.
+	versionCacheRetryInterval = 2 * time.Second
+	versionCacheRetryTimeout  = 1 * time.Minute
 )
 
 var (
@@ -158,20 +165,33 @@ func createVersion(ctx context.Context, t *testing.T, cfg *envconf.Config) conte
 func createUpgrade(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 	r := cfg.Client().Resources()
 
-	upgrade := &harvv1api.Upgrade{
-		ObjectMeta: metav1.ObjectMeta{
-			GenerateName: "hvst-upgrade-",
-			Namespace:    harvesterSystemNamespace,
-			Annotations: map[string]string{
-				skipVersionCheckAnnotation: fmt.Sprintf("%v", upgradeConfig.SkipVersionCheck),
+	// The upgrade webhook looks the version up in its informer cache, which
+	// can lag behind the version created a moment ago. Retry while the
+	// webhook still reports the version as missing. Other errors are not
+	// retried: a create that failed only in transit may have succeeded, and
+	// GenerateName would then make a second upgrade.
+	var upgrade *harvv1api.Upgrade
+	err := kwait.PollUntilContextTimeout(ctx, versionCacheRetryInterval, versionCacheRetryTimeout, true, func(ctx context.Context) (bool, error) {
+		upgrade = &harvv1api.Upgrade{
+			ObjectMeta: metav1.ObjectMeta{
+				GenerateName: "hvst-upgrade-",
+				Namespace:    harvesterSystemNamespace,
+				Annotations: map[string]string{
+					skipVersionCheckAnnotation: fmt.Sprintf("%v", upgradeConfig.SkipVersionCheck),
+				},
 			},
-		},
-		Spec: harvv1api.UpgradeSpec{
-			Version:    upgradeVersion,
-			LogEnabled: true,
-		},
-	}
-	err := r.Create(ctx, upgrade)
+			Spec: harvv1api.UpgradeSpec{
+				Version:    upgradeVersion,
+				LogEnabled: true,
+			},
+		}
+		err := r.Create(ctx, upgrade)
+		if isVersionNotFound(err) {
+			t.Logf("webhook does not see version %s yet, retrying: %v", upgradeVersion, err)
+			return false, nil
+		}
+		return err == nil, err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +201,13 @@ func createUpgrade(ctx context.Context, t *testing.T, cfg *envconf.Config) conte
 	upgradeName = upgrade.Name
 
 	return ctx
+}
+
+// isVersionNotFound reports whether err is the upgrade webhook rejecting an
+// upgrade because it cannot find the referenced version.
+func isVersionNotFound(err error) bool {
+	return err != nil &&
+		strings.Contains(err.Error(), fmt.Sprintf("version %s is not found", upgradeVersion))
 }
 
 func wait_upgrade_condition(ctx context.Context, t *testing.T, cfg *envconf.Config, interval, timeout time.Duration, cond condition.Cond) context.Context {
