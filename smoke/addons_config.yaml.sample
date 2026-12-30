@@ -107,3 +107,96 @@ addons:
           name: ovs-ovn
       statefulsets: []
       pods: []
+  # Standalone addons are not bundled in the ISO. op:test-addons-ready
+  # installs their manifests (addons/standalone/<name>/addon.yaml in the
+  # harvester repo) and tests them only when they are selected.
+  - namespace: harvester-system
+    name: harvester-csi-driver-lvm
+    standalone: true
+    resources:
+      deployments:
+        - namespace: harvester-system
+          name: harvester-csi-driver-lvm-webhook
+      daemonsets:
+        - namespace: harvester-system
+          name: harvester-csi-driver-lvm-plugin
+      statefulsets:
+        - namespace: harvester-system
+          name: harvester-csi-driver-lvm-controller
+      pods: []
+  - namespace: harvester-system
+    name: harvester-resource-health-controller
+    standalone: true
+    resources:
+      deployments:
+        - namespace: harvester-system
+          name: harvester-resource-health-controller
+      daemonsets: []
+      statefulsets: []
+      pods: []
+  - namespace: harvester-system
+    name: harvester-upgrade-manager
+    standalone: true
+    resources:
+      deployments:
+        - namespace: harvester-system
+          name: harvester-upgrade-manager-controller-manager
+      daemonsets: []
+      statefulsets: []
+      pods: []
+  - namespace: harvester-system
+    name: harvester-vm-dhcp-controller
+    standalone: true
+    resources:
+      deployments:
+        - namespace: harvester-system
+          name: harvester-vm-dhcp-controller
+        - namespace: harvester-system
+          name: harvester-vm-dhcp-controller-webhook
+      daemonsets: []
+      statefulsets: []
+      pods: []
+  - namespace: k3k-system
+    name: k3k
+    standalone: true
+    resources:
+      deployments:
+        - namespace: k3k-system
+          name: k3k
+      daemonsets: []
+      statefulsets: []
+      pods: []
+  # The chart creates a k3k Cluster and HelmCharts inside it; only the
+  # addon status is checked.
+  - namespace: rancher-k3k
+    name: rancher-k3k
+    standalone: true
+    dependsOn:
+      - namespace: k3k-system
+        name: k3k
+    resources:
+      deployments: []
+      daemonsets: []
+      statefulsets: []
+      pods: []
+  # Needs a SUSE Observability server: set stackstate.apiKey,
+  # stackstate.cluster.name and stackstate.url with
+  # tests.addons.values_content in config.yaml.
+  - namespace: suse-observability
+    name: suse-observability-agent
+    standalone: true
+    resources:
+      deployments:
+        - namespace: suse-observability
+          name: suse-observability-agent-checks-agent
+        - namespace: suse-observability
+          name: suse-observability-agent-cluster-agent
+        - namespace: suse-observability
+          name: suse-observability-agent-rbac-agent
+      daemonsets:
+        - namespace: suse-observability
+          name: suse-observability-agent-logs-agent
+        - namespace: suse-observability
+          name: suse-observability-agent-node-agent
+      statefulsets: []
+      pods: []

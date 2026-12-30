@@ -48,18 +48,36 @@ go test -v -count 1 -timeout 4h ./pkg/addons -run TestAddons \
 The `-addonsconfig` flag is required. Each addon entry contains its namespace,
 name, and related resources grouped by Kubernetes resource type. Related
 resources are checked even when an addon is already enabled and successfully
-deployed.
+deployed. `-addontimeout` (default `5m`) sets how long to wait for the addons
+to deploy, and then for their resources to become ready.
+
+Optional addon fields:
+
+- `standalone: true`: the addon is not bundled in the ISO (see
+  [addons/standalone](https://github.com/harvester/harvester/tree/master/addons/standalone)).
+  The test expects its Addon object to exist; install the manifest first.
+- `dependsOn`: addons (namespace and name) that must be deployed before this
+  addon is enabled. They must be listed earlier in the configuration.
+- `valuesContent`: replaces `spec.valuesContent` when the test enables the
+  addon.
 
 From the `harvester-dev` repository root, the wrapper can prepare the
 configuration and run the test automatically:
 
 ```bash
+# every built-in addon, or .tests.addons.names in config.yaml
 task op:test-addons-ready
+# only these addons
+task op:test-addons-ready -- harvester-vm-dhcp-controller rancher-k3k
 ```
 
 The wrapper copies `smoke/addons_config.yaml.sample` to
-`state/addons_config.yaml`. For clusters with fewer than two nodes, it removes
-the descheduler entry before running the test.
+`state/addons_config.yaml` and keeps the selected addons: the command line
+arguments, else `.tests.addons.names` in `config.yaml`, else every built-in
+addon (without descheduler on clusters with fewer than two nodes). It adds the
+dependencies of the selected addons, applies `.tests.addons.values_content`,
+and installs the manifest of each selected standalone addon whose Addon object
+does not exist yet. See the `tests.addons` section of `config.yaml.sample`.
 
 ### Upgrade Smoke Test
 

@@ -310,6 +310,30 @@ tests:
     skip_version_check: true
     parallel_preload: true
     iso_url: http://10.0.10.1/harvester/harvester.iso
+  # op:test-addons-ready. Addon names come from smoke/addons_config.yaml.sample.
+  addons:
+    # Addons to test; `-- ADDON...` on the command line overrides this list.
+    # Empty: every built-in addon. Dependencies (e.g. k3k for rancher-k3k)
+    # are added automatically.
+    names: []
+    #  - rancher-logging
+    #  - harvester-vm-dhcp-controller
+    # Missing standalone addons are installed from this manifest; {ref} and
+    # {name} are replaced. A local path works too.
+    standalone_manifest_url: "https://raw.githubusercontent.com/harvester/harvester/{ref}/addons/standalone/{name}/addon.yaml"
+    # Git ref for {ref}. Empty: the cluster's release branch (e.g. v1.9),
+    # falling back to master when the manifest is not on that branch.
+    standalone_ref: ""
+    # How long to wait for the addons to deploy, and then for their resources.
+    timeout: 5m
+    # Replace spec.valuesContent of an addon when the test enables it.
+    values_content: {}
+    #  suse-observability-agent: |
+    #    stackstate:
+    #      apiKey: <key>
+    #      cluster:
+    #        name: harvester-dev
+    #      url: https://observability.example.com/receiver/stsAgent
 ##############################################################################
 # ISO boot nodes
 ##############################################################################

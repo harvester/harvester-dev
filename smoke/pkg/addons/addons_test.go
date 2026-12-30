@@ -24,7 +24,6 @@ import (
 
 const (
 	addonPollInterval = 10 * time.Second
-	addonPollTimeout  = 5 * time.Minute
 )
 
 type resourceRef struct {
@@ -40,9 +39,19 @@ type relatedResources struct {
 }
 
 type addonConfig struct {
-	Namespace string           `yaml:"namespace"`
-	Name      string           `yaml:"name"`
-	Resources relatedResources `yaml:"resources,omitempty"`
+	Namespace string `yaml:"namespace"`
+	Name      string `yaml:"name"`
+	// Standalone marks an addon that is not bundled in the ISO. The test
+	// expects its Addon object to exist already; the wrapper script
+	// installs its manifest.
+	Standalone bool `yaml:"standalone,omitempty"`
+	// DependsOn lists addons that must be deployed before this addon is
+	// enabled. Each one must appear earlier in the configuration.
+	DependsOn []resourceRef `yaml:"dependsOn,omitempty"`
+	// ValuesContent, if set, replaces spec.valuesContent when the test
+	// enables the addon.
+	ValuesContent *string          `yaml:"valuesContent,omitempty"`
+	Resources     relatedResources `yaml:"resources,omitempty"`
 }
 
 type testConfig struct {
@@ -52,12 +61,14 @@ type testConfig struct {
 var (
 	testenv                  env.Environment
 	addonConfigPath          string
+	addonPollTimeout         time.Duration
 	addonsConfig             testConfig
-	addonsAwaitingDeployment []resourceRef
+	addonsAwaitingDeployment []addonConfig
 )
 
 func defineAddonTestFlags() {
 	flag.StringVar(&addonConfigPath, "addonsconfig", "", "path to the addon test configuration file")
+	flag.DurationVar(&addonPollTimeout, "addontimeout", 5*time.Minute, "how long to wait for the addons to deploy, and then for their resources to become ready")
 }
 
 func loadTestConfig() error {
@@ -88,10 +99,25 @@ func validateTestConfig(config testConfig) error {
 		return fmt.Errorf("addons must contain at least one entry")
 	}
 
+	seen := map[resourceRef]bool{}
 	for i, addon := range config.Addons {
 		if addon.Namespace == "" || addon.Name == "" {
 			return fmt.Errorf("addons[%d] must specify namespace and name", i)
 		}
+		ref := resourceRef{Namespace: addon.Namespace, Name: addon.Name}
+		if seen[ref] {
+			return fmt.Errorf("addons[%d]: addon %s/%s is listed more than once", i, addon.Namespace, addon.Name)
+		}
+
+		for j, dep := range addon.DependsOn {
+			if dep.Namespace == "" || dep.Name == "" {
+				return fmt.Errorf("addons[%d].dependsOn[%d] must specify namespace and name", i, j)
+			}
+			if !seen[dep] {
+				return fmt.Errorf("addons[%d].dependsOn[%d]: addon %s/%s must be listed before %s/%s", i, j, dep.Namespace, dep.Name, addon.Namespace, addon.Name)
+			}
+		}
+		seen[ref] = true
 
 		for j, deployment := range addon.Resources.Deployments {
 			if deployment.Namespace == "" || deployment.Name == "" {
@@ -144,31 +170,66 @@ func TestMain(m *testing.M) {
 	os.Exit(testenv.Run(m))
 }
 
+// addonDeployed reports whether the addon is enabled and deployed.
+func addonDeployed(addon *harvesterv1.Addon) bool {
+	return addon.Spec.Enabled && addon.Status.Status == harvesterv1.AddonDeployed
+}
+
+// enableAddon sets spec.enabled, and spec.valuesContent if configured.
+func enableAddon(ctx context.Context, resources *k8sresources.Resources, addon *harvesterv1.Addon, configured addonConfig) error {
+	addon = addon.DeepCopy()
+	addon.Spec.Enabled = true
+	if configured.ValuesContent != nil {
+		addon.Spec.ValuesContent = *configured.ValuesContent
+	}
+	return resources.Update(ctx, addon)
+}
+
+func dependenciesDeployed(configured addonConfig, deployed map[resourceRef]bool) bool {
+	for _, dep := range configured.DependsOn {
+		if !deployed[dep] {
+			return false
+		}
+	}
+	return true
+}
+
+// enableAddons enables every configured addon whose dependencies are
+// already deployed. waitAddonsDeployed enables the rest once their
+// dependencies are deployed.
 func enableAddons(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 	resources := cfg.Client().Resources()
 	addonsAwaitingDeployment = nil
+	deployed := map[resourceRef]bool{}
 
 	for _, configuredAddon := range addonsConfig.Addons {
 		addon := &harvesterv1.Addon{}
 		if err := resources.Get(ctx, configuredAddon.Name, configuredAddon.Namespace, addon); err != nil {
-			t.Fatalf("failed to get addon %s/%s: %v", configuredAddon.Namespace, configuredAddon.Name, err)
+			hint := ""
+			if configuredAddon.Standalone && apierrors.IsNotFound(err) {
+				hint = " (standalone addons must be installed from their manifest first)"
+			}
+			t.Fatalf("failed to get addon %s/%s: %v%s", configuredAddon.Namespace, configuredAddon.Name, err, hint)
 		}
 
 		ref := resourceRef{Namespace: configuredAddon.Namespace, Name: configuredAddon.Name}
-		if addon.Spec.Enabled && addon.Status.Status == harvesterv1.AddonDeployed {
+		if addonDeployed(addon) {
 			logrus.Warnf("addon %s/%s is already enabled and deployed; it will not be updated, but its related resources will still be checked", configuredAddon.Namespace, configuredAddon.Name)
+			deployed[ref] = true
 			continue
 		}
 
-		addonsAwaitingDeployment = append(addonsAwaitingDeployment, ref)
+		addonsAwaitingDeployment = append(addonsAwaitingDeployment, configuredAddon)
 		if addon.Spec.Enabled {
 			t.Logf("Addon %s/%s is already enabled with status %q; waiting for deployment", configuredAddon.Namespace, configuredAddon.Name, addon.Status.Status)
 			continue
 		}
+		if !dependenciesDeployed(configuredAddon, deployed) {
+			t.Logf("Addon %s/%s will be enabled after its dependencies %v are deployed", configuredAddon.Namespace, configuredAddon.Name, configuredAddon.DependsOn)
+			continue
+		}
 
-		addon = addon.DeepCopy()
-		addon.Spec.Enabled = true
-		if err := resources.Update(ctx, addon); err != nil {
+		if err := enableAddon(ctx, resources, addon, configuredAddon); err != nil {
 			t.Fatalf("failed to enable addon %s/%s: %v", configuredAddon.Namespace, configuredAddon.Name, err)
 		}
 		t.Logf("Enabled addon %s/%s", configuredAddon.Namespace, configuredAddon.Name)
@@ -187,24 +248,56 @@ func waitAddonsDeployed(ctx context.Context, t *testing.T, cfg *envconf.Config) 
 	transient := apierr.NewPoll(t.Logf)
 	err := wait.For(func(ctx context.Context) (bool, error) {
 		transient.Reset()
-		for _, ref := range addonsAwaitingDeployment {
+		// Every configured addon that is not awaiting deployment was
+		// already deployed when the test started.
+		deployed := map[resourceRef]bool{}
+		for _, configured := range addonsConfig.Addons {
+			deployed[resourceRef{Namespace: configured.Namespace, Name: configured.Name}] = true
+		}
+		for _, configured := range addonsAwaitingDeployment {
+			deployed[resourceRef{Namespace: configured.Namespace, Name: configured.Name}] = false
+		}
+
+		allDeployed := true
+		for _, configured := range addonsAwaitingDeployment {
+			ref := resourceRef{Namespace: configured.Namespace, Name: configured.Name}
 			addon := &harvesterv1.Addon{}
 			if err := resources.Get(ctx, ref.Name, ref.Namespace, addon); err != nil {
 				return transient.Check(fmt.Errorf("failed to get addon %s/%s: %w", ref.Namespace, ref.Name, err))
 			}
 
-			if addon.Status.Status == harvesterv1.AddonDeployed {
+			if addonDeployed(addon) {
+				deployed[ref] = true
 				continue
 			}
+			allDeployed = false
+
+			if !addon.Spec.Enabled {
+				if !dependenciesDeployed(configured, deployed) {
+					t.Logf("Addon %s/%s is waiting for its dependencies %v", ref.Namespace, ref.Name, configured.DependsOn)
+					continue
+				}
+				// Setting spec.enabled is idempotent, so a conflict or a
+				// lost response is retried on the next poll.
+				if err := enableAddon(ctx, resources, addon, configured); err != nil {
+					if apierrors.IsConflict(err) {
+						t.Logf("Conflict enabling addon %s/%s; retrying", ref.Namespace, ref.Name)
+						continue
+					}
+					return transient.Check(fmt.Errorf("failed to enable addon %s/%s: %w", ref.Namespace, ref.Name, err))
+				}
+				t.Logf("Enabled addon %s/%s after its dependencies were deployed", ref.Namespace, ref.Name)
+				continue
+			}
+
 			if harvesterv1.AddonOperationFailed.IsTrue(addon) {
 				return false, fmt.Errorf("addon %s/%s deployment failed: status=%q conditions=%v", ref.Namespace, ref.Name, addon.Status.Status, addon.Status.Conditions)
 			}
 
 			t.Logf("Addon %s/%s is not deployed yet: status=%q", ref.Namespace, ref.Name, addon.Status.Status)
-			return false, nil
 		}
 
-		return true, nil
+		return allDeployed, nil
 	}, wait.WithImmediate(), wait.WithInterval(addonPollInterval), wait.WithTimeout(addonPollTimeout))
 	if err != nil {
 		t.Fatalf("failed waiting for addons to deploy: %v", transient.Wrap(err))
