@@ -169,7 +169,7 @@ addons:
   # The chart creates the k3k Cluster rancher-k3k-cluster, which installs
   # Rancher inside it. Only the k3k cluster workloads are checked; Rancher
   # runs as synced pods with generated names. Set rancher.hostname with
-  # tests.addons.values_content in config.yaml, or Rancher fails to install.
+  # tests.addons.values_override in config.yaml, or Rancher fails to install.
   - namespace: rancher-k3k
     name: rancher-k3k
     standalone: true
@@ -187,7 +187,7 @@ addons:
       pods: []
   # Needs a SUSE Observability server: set stackstate.apiKey,
   # stackstate.cluster.name and stackstate.url with
-  # tests.addons.values_content in config.yaml.
+  # tests.addons.values_override in config.yaml.
   - namespace: suse-observability
     name: suse-observability-agent
     standalone: true

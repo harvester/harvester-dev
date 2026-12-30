@@ -326,20 +326,13 @@ tests:
     standalone_ref: ""
     # How long to wait for the addons to deploy, and then for their resources.
     timeout: 5m
-    # Replace spec.valuesContent of an addon when the test enables it.
-    # rancher-k3k needs rancher.hostname: Rancher fails to install with the
-    # empty default.
-    values_content: {}
+    # YAML merged into spec.valuesContent of an addon when the test enables
+    # it; maps are merged, other values are replaced. rancher-k3k needs
+    # rancher.hostname: Rancher fails to install with the empty default.
+    values_override: {}
     #  rancher-k3k: |
-    #    certManagerVersion: "v1.20.2"
     #    rancher:
     #      hostname: rancher.10.0.10.100.sslip.io
-    #      version: "v2.14.0"
-    #      replicas: 1
-    #      bootstrapPassword: "password"
-    #    k3kCluster:
-    #      servers: 1
-    #      version: v1.35.4-k3s1
     #  suse-observability-agent: |
     #    stackstate:
     #      apiKey: <key>

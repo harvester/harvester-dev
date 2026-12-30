@@ -58,8 +58,9 @@ Optional addon fields:
   The test expects its Addon object to exist; install the manifest first.
 - `dependsOn`: addons (namespace and name) that must be deployed before this
   addon is enabled. They must be listed earlier in the configuration.
-- `valuesContent`: replaces `spec.valuesContent` when the test enables the
-  addon.
+- `valuesOverride`: YAML merged into `spec.valuesContent` when the test
+  enables the addon. Maps are merged recursively; any other value, such as
+  a list, replaces the existing one.
 
 From the `harvester-dev` repository root, the wrapper can prepare the
 configuration and run the test automatically:
@@ -75,7 +76,7 @@ The wrapper copies `smoke/addons_config.yaml.sample` to
 `state/addons_config.yaml` and keeps the selected addons: the command line
 arguments, else `.tests.addons.names` in `config.yaml`, else every built-in
 addon (without descheduler on clusters with fewer than two nodes). It adds the
-dependencies of the selected addons, applies `.tests.addons.values_content`,
+dependencies of the selected addons, applies `.tests.addons.values_override`,
 and installs the manifest of each selected standalone addon whose Addon object
 does not exist yet. See the `tests.addons` section of `config.yaml.sample`.
 

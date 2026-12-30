@@ -72,15 +72,15 @@ else
     .addons = [.addons[] | select(.name as $n | $names | any_c(. == $n))]' "$addons_config"
 fi
 
-# Apply valuesContent overrides from config.yaml.
-mapfile -t override_names < <(yq '.tests.addons.values_content // {} | keys | .[]' "$CONFIG")
+# Apply values overrides from config.yaml.
+mapfile -t override_names < <(yq '.tests.addons.values_override // {} | keys | .[]' "$CONFIG")
 for name in "${override_names[@]}"; do
   if [ "$(NAME="$name" yq '[.addons[] | select(.name == strenv(NAME))] | length' "$addons_config")" -eq 0 ]; then
     continue
   fi
-  echo "Using valuesContent for addon $name from config.yaml"
-  VALUES="$(NAME="$name" yq '.tests.addons.values_content[strenv(NAME)]' "$CONFIG")" NAME="$name" \
-    yq -i '(.addons[] | select(.name == strenv(NAME))).valuesContent = strenv(VALUES)' "$addons_config"
+  echo "Using values override for addon $name from config.yaml"
+  VALUES="$(NAME="$name" yq '.tests.addons.values_override[strenv(NAME)]' "$CONFIG")" NAME="$name" \
+    yq -i '(.addons[] | select(.name == strenv(NAME))).valuesOverride = strenv(VALUES)' "$addons_config"
 done
 
 # Resolve the git ref of the standalone addon manifests: config, then the
@@ -103,16 +103,29 @@ resolve_manifest_ref() {
   fi
 }
 
-# fetch_manifest <source> <output-file>: <source> is a URL or a local path.
+# fetch_manifest <source> <output-file> [quiet]: <source> is a URL or a
+# local path. With quiet, a failure prints no error.
 fetch_manifest() {
   case "$1" in
-    http://*|https://*) curl -fsSL -o "$2" "$1" ;;
-    *) cp "$1" "$2" ;;
+    http://*|https://*)
+      if [ -n "${3:-}" ]; then
+        curl -fsL -o "$2" "$1"
+      else
+        curl -fsSL -o "$2" "$1"
+      fi
+      ;;
+    *)
+      if [ -n "${3:-}" ]; then
+        cp "$1" "$2" 2>/dev/null
+      else
+        cp "$1" "$2"
+      fi
+      ;;
   esac
 }
 
 install_standalone_addons() {
-  local url_template ref ref_source namespace name src manifest
+  local url_template ref ref_source namespace name src manifest quiet
   mapfile -t standalone < <(yq '.addons[] | select(.standalone == true) | .namespace + "/" + .name' "$addons_config")
   [ "${#standalone[@]}" -eq 0 ] && return
 
@@ -130,7 +143,9 @@ install_standalone_addons() {
 
     src=${url_template//\{ref\}/$ref}
     src=${src//\{name\}/$name}
-    if ! fetch_manifest "$src" "$manifest"; then
+    quiet=""
+    [ "$ref_source" = "detected" ] && quiet=1
+    if ! fetch_manifest "$src" "$manifest" "$quiet"; then
       if [ "$ref_source" != "detected" ]; then
         echo "Error: failed to fetch the manifest of standalone addon $name from $src" >&2
         exit 1

@@ -48,10 +48,11 @@ type addonConfig struct {
 	// DependsOn lists addons that must be deployed before this addon is
 	// enabled. Each one must appear earlier in the configuration.
 	DependsOn []resourceRef `yaml:"dependsOn,omitempty"`
-	// ValuesContent, if set, replaces spec.valuesContent when the test
-	// enables the addon.
-	ValuesContent *string          `yaml:"valuesContent,omitempty"`
-	Resources     relatedResources `yaml:"resources,omitempty"`
+	// ValuesOverride, if set, is YAML merged into spec.valuesContent when
+	// the test enables the addon. Maps are merged recursively; any other
+	// value, such as a list, replaces the existing one.
+	ValuesOverride string           `yaml:"valuesOverride,omitempty"`
+	Resources      relatedResources `yaml:"resources,omitempty"`
 }
 
 type testConfig struct {
@@ -117,6 +118,11 @@ func validateTestConfig(config testConfig) error {
 				return fmt.Errorf("addons[%d].dependsOn[%d]: addon %s/%s must be listed before %s/%s", i, j, dep.Namespace, dep.Name, addon.Namespace, addon.Name)
 			}
 		}
+		if addon.ValuesOverride != "" {
+			if _, err := mergeValues("", addon.ValuesOverride); err != nil {
+				return fmt.Errorf("addons[%d]: %w", i, err)
+			}
+		}
 		seen[ref] = true
 
 		for j, deployment := range addon.Resources.Deployments {
@@ -175,12 +181,52 @@ func addonDeployed(addon *harvesterv1.Addon) bool {
 	return addon.Spec.Enabled && addon.Status.Status == harvesterv1.AddonDeployed
 }
 
-// enableAddon sets spec.enabled, and spec.valuesContent if configured.
+// mergeValues returns base with override merged into it. Both are YAML
+// documents whose top level is a map, or empty.
+func mergeValues(base, override string) (string, error) {
+	baseValues := map[string]any{}
+	if err := yaml.Unmarshal([]byte(base), &baseValues); err != nil {
+		return "", fmt.Errorf("failed to parse valuesContent: %w", err)
+	}
+	overrideValues := map[string]any{}
+	if err := yaml.Unmarshal([]byte(override), &overrideValues); err != nil {
+		return "", fmt.Errorf("failed to parse valuesOverride: %w", err)
+	}
+	if baseValues == nil {
+		baseValues = map[string]any{}
+	}
+
+	merged, err := yaml.Marshal(mergeMaps(baseValues, overrideValues))
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal merged values: %w", err)
+	}
+	return string(merged), nil
+}
+
+func mergeMaps(base, override map[string]any) map[string]any {
+	for key, value := range override {
+		overrideMap, ok := value.(map[string]any)
+		baseMap, baseOK := base[key].(map[string]any)
+		if ok && baseOK {
+			base[key] = mergeMaps(baseMap, overrideMap)
+			continue
+		}
+		base[key] = value
+	}
+	return base
+}
+
+// enableAddon sets spec.enabled, and merges the configured values override
+// into spec.valuesContent.
 func enableAddon(ctx context.Context, resources *k8sresources.Resources, addon *harvesterv1.Addon, configured addonConfig) error {
 	addon = addon.DeepCopy()
 	addon.Spec.Enabled = true
-	if configured.ValuesContent != nil {
-		addon.Spec.ValuesContent = *configured.ValuesContent
+	if configured.ValuesOverride != "" {
+		values, err := mergeValues(addon.Spec.ValuesContent, configured.ValuesOverride)
+		if err != nil {
+			return fmt.Errorf("addon %s/%s: %w", configured.Namespace, configured.Name, err)
+		}
+		addon.Spec.ValuesContent = values
 	}
 	return resources.Update(ctx, addon)
 }
