@@ -188,6 +188,7 @@ tasks:
     cmds:
       - task: nodes-destroy
       - task: nodes-snapshot-revert
+      - rm -f {{.STATE_DIR}}/harvester_changed_default_password
       - task: nodes-install
   nodes-golden-create:
     desc: 'Create a golden image from the current node disk state (usage: task op:nodes-golden-create -- <version>)'
