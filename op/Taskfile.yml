@@ -306,8 +306,9 @@ tasks:
       - task: harvester-get-versions
       - ./tests/smoke-cluster-ready.sh
   test-addons-ready:
-    desc: Verify the Harvester addons are ready. Use `-- ADDON` to test only one addon
+    desc: 'Enable Harvester addons and verify they are ready (usage: task op:test-addons-ready -- [ADDON...]; default: .tests.addons.names, else every built-in addon)'
     cmds:
+      - task: harvester-get-versions
       - ./tests/smoke-addons-ready.sh {{.CLI_ARGS}}
   test-cluster-upgrade:
     desc: Verify the Harvester cluster can be upgraded successfully
